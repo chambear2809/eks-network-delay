@@ -1,0 +1,7 @@
+interface:
+  display_name: "EKS Network Delay"
+  short_description: "Deploy an EKS router latency lab"
+  default_prompt: "Use $eks-network-delay to deploy an EKS router latency lab and run a guided delay demo."
+
+policy:
+  allow_implicit_invocation: true

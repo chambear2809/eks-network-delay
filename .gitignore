@@ -1,0 +1,8 @@
+.env
+.generated/
+*.kubeconfig
+*.pem
+*.key
+*.log
+tmp/
+temp/
