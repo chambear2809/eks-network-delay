@@ -30,11 +30,13 @@ Use this skill when the user wants an AWS EKS lab where public traffic enters th
    - Use `scripts/backend-wire.sh apply` for live router changes.
    - Use `scripts/backend-wire.sh render` to inspect HAProxy config without touching the router.
    - Supported protocols are `http`, `https`, `rtsp`, and generic `tcp`; HTTPS and RTSP use TCP passthrough.
+   - Each `apply` replaces the entire HAProxy config with one frontend/backend pair, so only one backend is live at a time; re-applying with new parameters drops the previous backend.
 
 5. Toggle delay.
    - `scripts/router-delay.sh status`
    - `scripts/router-delay.sh enable --delay-ms 150 --jitter-ms 20 --loss-pct 1`
    - `scripts/router-delay.sh disable`
+   - By default the router resolves its own default-route interface (e.g. `ens5` on Nitro/AL2023); pass `--interface <name>` only to target a different one.
 
 6. Validate the effect.
    - Use `scripts/validate-router-delay.sh validate --delay-ms 150 --probe-url http://<router-public-ip>/`.

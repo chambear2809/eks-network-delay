@@ -400,6 +400,35 @@ create_router_instance() {
   state_set ROUTER_SSH_USER "ec2-user"
 }
 
+# Private worker nodes route 0.0.0.0/0 through the router's private ENI and
+# depend on its MASQUERADE/ip_forward setup for egress. instance-running fires
+# before user-data finishes, so block on the bootstrap oneshot completing
+# before eksctl launches nodes that would otherwise have no internet path.
+wait_for_router_ready() {
+  local ssh_opts=(-o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 -o BatchMode=yes)
+  local ssh_target="ec2-user@${ROUTER_PUBLIC_IP}"
+  local attempt
+
+  if bool_is_true "${DRY_RUN}"; then
+    return 0
+  fi
+
+  [[ -n "${SSH_PRIVATE_KEY_FILE:-}" ]] && ssh_opts+=(-i "${SSH_PRIVATE_KEY_FILE}")
+
+  log "Waiting for router bootstrap (ip_forward + NAT) to finish on ${ROUTER_PUBLIC_IP}"
+  for ((attempt = 1; attempt <= 60; attempt += 1)); do
+    if ssh "${ssh_opts[@]}" "${ssh_target}" \
+      'systemctl is-active --quiet eks-network-delay-router-bootstrap.service \
+        && [[ "$(cat /proc/sys/net/ipv4/ip_forward)" == "1" ]]' 2>/dev/null; then
+      log "Router bootstrap complete."
+      return 0
+    fi
+    sleep 10
+  done
+
+  fail "Timed out waiting for router bootstrap to finish on ${ROUTER_PUBLIC_IP}."
+}
+
 write_eksctl_config() {
   local config_file="$1"
 
@@ -513,6 +542,7 @@ main() {
   state_load
   create_router_instance
   state_load
+  wait_for_router_ready
   create_eks_cluster
   state_load
   install_aws_load_balancer_controller "${CLUSTER_NAME}" "${AWS_REGION}" "${VPC_ID}"

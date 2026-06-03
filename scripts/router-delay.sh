@@ -12,7 +12,7 @@ ACTION="${1:-}"
 ROUTER_HOST="${ROUTER_HOST:-}"
 ROUTER_SSH_USER="${ROUTER_SSH_USER:-ec2-user}"
 SSH_PRIVATE_KEY_FILE="${SSH_PRIVATE_KEY_FILE:-}"
-ROUTER_DELAY_INTERFACE="${ROUTER_DELAY_INTERFACE:-eth0}"
+ROUTER_DELAY_INTERFACE="${ROUTER_DELAY_INTERFACE:-}"
 DELAY_MS="${DELAY_MS:-150}"
 JITTER_MS="${JITTER_MS:-0}"
 LOSS_PCT="${LOSS_PCT:-0}"
@@ -97,6 +97,19 @@ render_shell_command() {
   printf '%s' "${rendered# }"
 }
 
+# Emit a shell assignment that resolves the target interface on the router.
+# When --interface is given we bake in the literal name; otherwise the router
+# resolves its own default-route interface at runtime, matching the user-data
+# bootstrap. This avoids hardcoding eth0, which is wrong on Nitro/AL2023 where
+# the primary ENI is typically ens5.
+remote_interface_assignment() {
+  if [[ -n "${ROUTER_DELAY_INTERFACE}" ]]; then
+    printf 'iface=%q' "${ROUTER_DELAY_INTERFACE}"
+  else
+    printf "iface=\"\$(ip route show default | awk '{print \$5; exit}')\""
+  fi
+}
+
 run_router_command() {
   local remote_command="$1"
   local ssh_target
@@ -126,32 +139,29 @@ run_router_command() {
 }
 
 enable_delay() {
-  local command=(sudo tc qdisc replace dev "${ROUTER_DELAY_INTERFACE}" root netem delay "${DELAY_MS}ms")
+  local netem_args=(netem delay "${DELAY_MS}ms")
 
   validate_number delay-ms "${DELAY_MS}"
   validate_number jitter-ms "${JITTER_MS}"
   validate_number loss-pct "${LOSS_PCT}"
 
   if [[ "${JITTER_MS}" != "0" && "${JITTER_MS}" != "0.0" ]]; then
-    command+=("${JITTER_MS}ms")
+    netem_args+=("${JITTER_MS}ms")
   fi
 
   if [[ "${LOSS_PCT}" != "0" && "${LOSS_PCT}" != "0.0" ]]; then
-    command+=(loss "${LOSS_PCT}%")
+    netem_args+=(loss "${LOSS_PCT}%")
   fi
 
-  run_router_command "$(render_shell_command "${command[@]}")"
+  run_router_command "$(remote_interface_assignment); sudo tc qdisc replace dev \"\${iface}\" root $(render_shell_command "${netem_args[@]}")"
 }
 
 disable_delay() {
-  local command
-
-  command="$(render_shell_command sudo tc qdisc del dev "${ROUTER_DELAY_INTERFACE}" root)"
-  run_router_command "${command} 2>/dev/null || true"
+  run_router_command "$(remote_interface_assignment); sudo tc qdisc del dev \"\${iface}\" root 2>/dev/null || true"
 }
 
 status_delay() {
-  run_router_command "$(render_shell_command tc qdisc show dev "${ROUTER_DELAY_INTERFACE}")"
+  run_router_command "$(remote_interface_assignment); tc qdisc show dev \"\${iface}\""
 }
 
 main() {
@@ -159,7 +169,6 @@ main() {
   state_load
   ROUTER_HOST="${ROUTER_HOST:-${ROUTER_PUBLIC_IP:-}}"
   ROUTER_SSH_USER="${ROUTER_SSH_USER:-ec2-user}"
-  SSH_PRIVATE_KEY_FILE="${SSH_PRIVATE_KEY_FILE:-${SSH_PRIVATE_KEY_FILE:-}}"
 
   [[ -n "${ACTION}" ]] || fail "Missing action. Use status, enable, or disable."
   parse_args "$@"

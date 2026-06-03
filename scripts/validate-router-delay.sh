@@ -19,7 +19,7 @@ OBSERVE_ONLY="${OBSERVE_ONLY:-false}"
 ROUTER_HOST="${ROUTER_HOST:-}"
 ROUTER_SSH_USER="${ROUTER_SSH_USER:-ec2-user}"
 SSH_PRIVATE_KEY_FILE="${SSH_PRIVATE_KEY_FILE:-}"
-ROUTER_DELAY_INTERFACE="${ROUTER_DELAY_INTERFACE:-eth0}"
+ROUTER_DELAY_INTERFACE="${ROUTER_DELAY_INTERFACE:-}"
 
 usage() {
   cat <<'EOF'
@@ -143,8 +143,9 @@ collect_samples_ms() {
 
 control_router_delay() {
   local action="$1"
-  local args=("${action}" --interface "${ROUTER_DELAY_INTERFACE}")
+  local args=("${action}")
 
+  [[ -n "${ROUTER_DELAY_INTERFACE}" ]] && args+=(--interface "${ROUTER_DELAY_INTERFACE}")
   [[ -n "${ROUTER_HOST}" ]] && args+=(--router-host "${ROUTER_HOST}")
   [[ -n "${SSH_PRIVATE_KEY_FILE}" ]] && args+=(--ssh-key "${SSH_PRIVATE_KEY_FILE}")
   [[ -n "${ROUTER_SSH_USER}" ]] && args+=(--ssh-user "${ROUTER_SSH_USER}")
@@ -209,7 +210,6 @@ main() {
   state_load
   ROUTER_HOST="${ROUTER_HOST:-${ROUTER_PUBLIC_IP:-}}"
   ROUTER_SSH_USER="${ROUTER_SSH_USER:-ec2-user}"
-  SSH_PRIVATE_KEY_FILE="${SSH_PRIVATE_KEY_FILE:-${SSH_PRIVATE_KEY_FILE:-}}"
 
   [[ -n "${ACTION}" ]] || fail "Missing action. Use validate."
   parse_args "$@"

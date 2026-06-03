@@ -23,3 +23,17 @@ Router contract:
 - The private route table default route targets the router private network interface.
 - HAProxy owns the public listener ports used by the demo.
 - Delay controls use `tc qdisc replace` for enablement and `tc qdisc del` for cleanup.
+- Delay scripts resolve the router's default-route interface at runtime (matching
+  the user-data bootstrap) instead of assuming `eth0`. On Nitro/AL2023 the primary
+  ENI is typically `ens5`. Override with `--interface` only when delaying a
+  non-default interface.
+
+Known lab-scale limitations (acceptable for a single-symptom demo, not production):
+
+- A single private route table serves both AZs, and its default route targets the
+  router private ENI in the first private subnet (AZ1 only). Worker nodes in AZ2
+  egress cross-AZ through that one ENI on a single router instance, which is both a
+  cross-AZ data-path hop and a single point of failure.
+- `backend-wire.sh apply` overwrites the entire HAProxy config with one
+  frontend/backend pair. Each apply replaces any previously wired backend rather
+  than appending; only one backend can be live at a time.

@@ -158,8 +158,7 @@ main() {
   load_env_file "${ENV_FILE:-${REPO_ROOT}/.env}"
   state_load
   ROUTER_HOST="${ROUTER_HOST:-${ROUTER_PUBLIC_IP:-}}"
-  ROUTER_SSH_USER="${ROUTER_SSH_USER:-${ROUTER_SSH_USER:-ec2-user}}"
-  SSH_PRIVATE_KEY_FILE="${SSH_PRIVATE_KEY_FILE:-${SSH_PRIVATE_KEY_FILE:-}}"
+  ROUTER_SSH_USER="${ROUTER_SSH_USER:-ec2-user}"
 
   [[ -n "${ACTION}" ]] || fail "Missing action. Use render or apply."
   parse_args "$@"
